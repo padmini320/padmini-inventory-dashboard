@@ -1,0 +1,23 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const authRoutes = require('./routes/auth');
+const inventoryRoutes = require('./routes/inventory');
+const dashboardRoutes = require('./routes/dashboard');
+const app = express();
+app.use(helmet());
+app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173' }));
+app.use(express.json({ limit: '20kb' }));
+app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+app.use('/api/auth', authRoutes);
+app.use('/api/inventory', inventoryRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+app.use((err, _req, res, _next) => {
+  if (err.name === 'ZodError') return res.status(400).json({ message: 'Invalid input', errors: err.errors });
+  if (err.code === '23505') return res.status(409).json({ message: 'SKU or email already exists' });
+  console.error(err);
+  res.status(500).json({ message: 'Internal server error' });
+});
+module.exports = app;
